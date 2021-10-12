@@ -824,7 +824,6 @@ void Depot_query::Main::_gen_index_node_rec(Xml_generator  &xml,
 		if (node.has_type("index")) {
 			xml.node("index", [&] () {
 				xml.attribute("name", node.attribute_value("name", String<100>()));
-				xml.attribute("info", node.attribute_value("info", String<200>()));
 				_gen_index_node_rec(xml, node, max_depth - 1);
 			});
 		}
