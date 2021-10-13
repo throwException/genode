@@ -27,6 +27,8 @@ namespace Vfs_cbe_crypto {
 	using namespace Vfs;
 	using namespace Genode;
 
+	class Invalid_request_status_exception : Exception { };
+
 	class Encrypt_file_system;
 	class Decrypt_file_system;
 
@@ -83,14 +85,19 @@ class Vfs_cbe_crypto::Encrypt_file_system : public Vfs::Single_file_system
 				try {
 					Cbe_crypto::Interface::Complete_request const cr =
 						_crypto.encryption_request_complete(dst, count);
-					if (!cr.valid) {
-						return READ_ERR_INVALID;
+					switch (cr.status)
+					{
+						case Cbe_crypto::Interface::Request_status::PENDING:
+							return READ_ERR_AGAIN;
+						case Cbe_crypto::Interface::Request_status::INVALID:
+							return READ_ERR_INVALID;
+						case Cbe_crypto::Interface::Request_status::VALID:
+							_state = State::NONE;
+							out_count = count;
+							return READ_OK;
+						default:
+							throw Invalid_request_status_exception();
 					}
-
-					_state = State::NONE;
-
-					out_count = count;
-					return READ_OK;
 				} catch (Cbe_crypto::Interface::Buffer_too_small) {
 					return READ_ERR_INVALID;
 				}
@@ -217,12 +224,19 @@ class Vfs_cbe_crypto::Decrypt_file_system : public Vfs::Single_file_system
 				try {
 					Cbe_crypto::Interface::Complete_request const cr =
 						_crypto.decryption_request_complete(dst, count);
-					if (cr.valid) {
+					switch (cr.status)
+					{
+						case Cbe_crypto::Interface::Request_status::PENDING:
+							return READ_ERR_AGAIN;
+						case Cbe_crypto::Interface::Request_status::INVALID:
+							return READ_ERR_INVALID;
+						case Cbe_crypto::Interface::Request_status::VALID:
+							_state = State::NONE;
+							out_count = count;
+							return READ_OK;
+						default:
+							throw Invalid_request_status_exception();
 					}
-					_state = State::NONE;
-
-					out_count = count;
-					return READ_OK;
 				} catch (Cbe_crypto::Interface::Buffer_too_small) {
 					return READ_ERR_INVALID;
 				}
@@ -1137,7 +1151,7 @@ class Vfs_cbe_crypto::File_system : private Local_factory,
 
 		File_system(Vfs::Env &vfs_env, Genode::Xml_node node)
 		:
-			Local_factory        { vfs_env, Cbe_crypto::get_interface() },
+			Local_factory        { vfs_env, Cbe_crypto::get_interface(vfs_env.env()) },
 			Vfs::Dir_file_system { vfs_env, Xml_node(_config(node).string()),
 			                       *this }
 		{ }

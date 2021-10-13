@@ -18,6 +18,7 @@
 /* Genode includes */
 #include <base/exception.h>
 #include <base/stdint.h>
+#include <base/env.h>
 
 
 namespace Cbe_crypto {
@@ -28,7 +29,7 @@ namespace Cbe_crypto {
 
 	struct Interface;
 
-	Interface &get_interface();
+	Interface &get_interface(Genode::Env& env);
 
 	enum { BLOCK_SIZE = 4096u };
 
@@ -40,9 +41,16 @@ struct Cbe_crypto::Interface
 	struct Buffer_too_small        : Genode::Exception { };
 	struct Key_value_size_mismatch : Genode::Exception { };
 
+	enum class Request_status
+	{
+		PENDING,
+		INVALID,
+		VALID
+	};
+
 	struct Complete_request
 	{
-		bool     const valid;
+		Request_status const status;
 		uint64_t const block_number;
 	};
 

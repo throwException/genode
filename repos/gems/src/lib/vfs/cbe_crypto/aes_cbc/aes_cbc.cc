@@ -211,7 +211,7 @@ struct Crypto : Cbe_crypto::Interface
 			return true;
 		});
 
-		return Complete_request { .valid = valid,
+		return Complete_request { .status = (valid ? Request_status::VALID : Request_status::INVALID),
 		                          .block_number = block_id };
 	}
 
@@ -269,7 +269,7 @@ struct Crypto : Cbe_crypto::Interface
 			return ok;
 		});
 
-		return Complete_request { .valid = valid,
+		return Complete_request { .status = (valid ? Request_status::VALID : Request_status::INVALID),
 		                          .block_number = block_id };
 	}
 };
@@ -277,7 +277,7 @@ struct Crypto : Cbe_crypto::Interface
 } /* anonymous namespace */
 
 
-Cbe_crypto::Interface &Cbe_crypto::get_interface()
+Cbe_crypto::Interface &Cbe_crypto::get_interface(Env&)
 {
 	static Crypto inst;
 	return inst;

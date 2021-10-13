@@ -95,7 +95,7 @@ struct Crypto : Cbe_crypto::Interface
 	Complete_request _request_complete(char *dst, size_t const dst_len)
 	{
 		if (!_request.pending) {
-			return Complete_request { .valid = false, .block_number = 0 };
+			return Complete_request { .status = Request_status::INVALID, .block_number = 0 };
 		}
 
 		if (dst_len < sizeof (_internal_buffer)) {
@@ -108,7 +108,7 @@ struct Crypto : Cbe_crypto::Interface
 		_request.pending = false;
 
 		return Complete_request {
-			.valid        = true,
+			.status       = Request_status::VALID,
 			.block_number = _request.block_number };
 	}
 
@@ -134,7 +134,7 @@ struct Crypto : Cbe_crypto::Interface
 } /* anonymous namespace */
 
 
-Cbe_crypto::Interface &Cbe_crypto::get_interface()
+Cbe_crypto::Interface &Cbe_crypto::get_interface(Env&)
 {
 	static Crypto inst;
 	return inst;
