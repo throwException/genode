@@ -1,0 +1,426 @@
+
+if {[expr ![info exists ::env(CBE_KEEP)]]} {
+exec rm -rf var/libcache/cbe
+exec rm -rf var/libcache/cbe_cxx
+exec rm -rf var/libcache/cbe_common
+exec rm -rf var/libcache/cbe_common_cxx
+exec rm -rf var/libcache/cbe_init
+exec rm -rf var/libcache/cbe_init_cxx
+exec rm -rf var/libcache/cbe_check
+exec rm -rf var/libcache/cbe_check_cxx
+exec rm -rf var/libcache/cbe_dump
+exec rm -rf var/libcache/cbe_dump_cxx
+}
+
+lappend depot_archives [depot_user]/src/[base_src]
+lappend depot_archives [depot_user]/src/init
+lappend depot_archives [depot_user]/src/libc
+
+append build_components {
+	app/block_tester
+	app/cbe_init
+	app/cbe_init_trust_anchor
+	app/sequence
+	lib/vfs/cbe
+	lib/vfs/cbe_crypto/aes_cbc
+	lib/vfs/cbe_trust_anchor
+	lib/vfs/import
+	lib/vfs/jitterentropy
+	server/vfs
+	server/vfs_block
+	test/block/client
+}
+
+build $build_components
+
+create_boot_directory
+
+append config {
+<config verbose="yes">
+	<parent-provides>
+		<service name="ROM"/>
+		<service name="RAM"/>
+		<service name="IRQ"/>
+		<service name="IO_MEM"/>
+		<service name="IO_PORT"/>
+		<service name="PD"/>
+		<service name="RM"/>
+		<service name="CPU"/>
+		<service name="LOG"/>
+	</parent-provides>
+
+	<default-route>
+		<any-service> <parent/> <any-child/> </any-service>
+	</default-route>
+
+	<default caps="100"/>
+	<start name="timer">
+		<resource name="RAM" quantum="1M"/>
+		<provides><service name="Timer"/></provides>
+	</start>
+
+	<start name="vfs" caps="500">
+		<resource name="RAM" quantum="300M"/>
+		<provides> <service name="File_system"/> </provides>
+		<config>
+			<vfs>
+				<ram/>
+				<import>
+					<zero name="cbe_block.img" size="32M"/>
+				</import>
+			</vfs>
+			<default-policy root="/" writeable="yes"/>
+		</config>
+	</start>
+
+	<start name="vfs_trust_anchor" caps="120">
+		<binary name="vfs"/>
+		<resource name="RAM" quantum="16M"/>
+		<provides><service name="File_system"/></provides>
+		<config>
+			<vfs>
+				<dir name="ta_storage">
+					<fs/>
+				</dir>
+
+				<dir name="dev">
+					<jitterentropy/>
+					<cbe_trust_anchor name="cbe_trust_anchor"
+					                  storage_dir="/ta_storage"/>
+				</dir>
+			</vfs>
+
+			<default-policy root="/dev/cbe_trust_anchor" writeable="yes"/>
+		</config>
+		<route>
+			<service name="File_system"> <child name="vfs"/> </service>
+			<any-service> <parent/> </any-service>
+		</route>
+	</start>
+
+	<start name="cbe" caps="2000">
+		<binary name="sequence"/>
+		<resource name="RAM" quantum="300M"/>
+		<config>
+
+			<start name="cbe_init_trust_anchor">
+				<resource name="RAM" quantum="4M"/>
+				<config passphrase="foobar" trust_anchor_dir="/trust_anchor">
+					<vfs>
+						<dir name="trust_anchor">
+							<fs label="ta"/>
+						</dir>
+					</vfs>
+				</config>
+			</start>
+
+			<start name="init" caps="1600">
+				<resource name="RAM" quantum="256M"/>
+				<config verbose="yes">
+
+					<parent-provides>
+						<service name="ROM"/>
+						<service name="PD"/>
+						<service name="RM"/>
+						<service name="CPU"/>
+						<service name="LOG"/>
+						<service name="Nic"/>
+						<service name="Timer"/>
+						<service name="File_system"/>
+						<service name="Terminal"/>
+					</parent-provides>
+
+					<default-route> <any-service> <parent/> </any-service> </default-route>
+
+					<default caps="100"/>
+
+					<start name="vfs_block" caps="100">
+						<resource name="RAM" quantum="4M"/>
+						<provides> <service name="Block"/> </provides>
+						<config>
+							<vfs>
+								<fs label="fs"/>
+							</vfs>
+							<default-policy file="/cbe_block.img" block_size="4096" writeable="yes"/>
+						</config>
+					</start>
+
+					<start name="cbe_init">
+						<resource name="RAM" quantum="4M"/>
+						<exit propagate="yes"/>
+						<config trust_anchor_dir="/trust_anchor">
+							<vfs>
+								<dir name="trust_anchor">
+									<fs label="ta"/>
+								</dir>
+							</vfs>
+
+							<key id="12"/>
+							<virtual-block-device
+								nr_of_levels="3"
+								nr_of_children="64"
+								nr_of_leafs="512" />
+
+							<free-tree
+								nr_of_levels="3"
+								nr_of_children="64"
+								nr_of_leafs="2048" />
+						</config>
+						<route>
+							<service name="Block"> <child name="vfs_block"/> </service>
+							<any-service> <parent/> </any-service>
+						</route>
+					</start>
+				</config>
+				<route>
+					<service name="File_system"> <parent label="fs"/> </service>
+					<any-service> <parent/> </any-service>
+				</route>
+			</start>
+
+			<start name="init" caps="1600">
+				<resource name="RAM" quantum="256M"/>
+				<config verbose="yes">
+
+					<parent-provides>
+						<service name="ROM"/>
+						<service name="PD"/>
+						<service name="RM"/>
+						<service name="CPU"/>
+						<service name="LOG"/>
+						<service name="Nic"/>
+						<service name="Timer"/>
+						<service name="File_system"/>
+						<service name="Terminal"/>
+						<service name="Platform"/>
+					</parent-provides>
+
+					<default-route> <any-service> <parent/> </any-service> </default-route>
+
+					<default caps="100"/>
+
+					<start name="vfs_cbe" caps="200">
+						<binary name="vfs"/>
+						<resource name="RAM" quantum="16M"/>
+						<provides><service name="File_system"/></provides>
+						<config>
+							<vfs>
+								<dir name="block">
+									<fs buffer_size="1M" label="fs_backend"/>
+								</dir>
+								<cbe_crypto_aes_cbc name="cbe_crypto"/>
+								<dir name="ta">
+									<fs buffer_size="1M" label="ta"/>
+								</dir>
+								<dir name="dev">
+									<cbe name="cbe" debug="no" verbose="no"
+										 block="/block/cbe_block.img"
+										 crypto="/cbe_crypto"
+										 trust_anchor="/ta"/>
+								</dir>
+							</vfs>
+
+							<default-policy root="/dev" writeable="yes"/>
+						</config>
+						<route>
+							<service name="File_system" label="fs_backend"> <parent label="fs"/> </service>
+							<service name="File_system" label="ta">         <parent label="ta"/> </service>
+							<any-service> <parent/> </any-service>
+						</route>
+					</start>
+
+					<start name="cbe_block" caps="100">
+						<binary name="vfs_block"/>
+						<resource name="RAM" quantum="4M"/>
+						<provides> <service name="Block"/> </provides>
+						<config>
+							<vfs>
+								<fs/>
+							</vfs>
+							<default-policy file="/cbe/current/data" block_size="4096" writeable="yes"/>
+						</config>
+						<route>
+							<service name="File_system"> <child name="vfs_cbe"/> </service>
+							<any-service> <parent/> </any-service>
+						</route>
+					</start>
+
+					<start name="test" caps="2000">
+						<binary name="sequence"/>
+						<resource name="RAM" quantum="34M"/>
+						<config>
+
+							<start name="test-block-client">
+								<resource name="RAM" quantum="4M"/>
+								<config test_size="2M"></config>
+							</start>
+
+							<start name="block_tester">
+								<resource name="RAM" quantum="32M"/>
+								<config verbose="yes" report="no" log="yes" stop_on_error="no">
+									<tests>
+										<sequential copy="no" length="32K" size="4K"/>
+										<sequential copy="no" length="1M" size="4K"/>
+										<sequential copy="no" length="1M" size="4K"   batch="32"/>
+										<sequential copy="no" length="1M" size="4K"   batch="1000"/>
+										<random length="1M" size="16K" seed="0xdeadbeef" batch="32"/>
+										<random length="1M" size="512K" seed="0xc0ffee" />
+										<ping_pong length="1M" size="16K"/>
+										<replay batch="10">
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="100" count="1"/>
+											<request type="read" lba="200" count="1"/>
+											<request type="read" lba="0" count="4"/>
+											<request type="read" lba="120" count="4"/>
+											<request type="read" lba="220" count="4"/>
+											<request type="read" lba="0" count="16"/>
+											<request type="read" lba="160" count="16"/>
+											<request type="read" lba="260" count="16"/>
+											<request type="read" lba="0" count="15"/>
+											<request type="read" lba="240" count="15"/>
+											<request type="read" lba="140" count="15"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="100" count="1"/>
+											<request type="write" lba="200" count="1"/>
+											<request type="write" lba="0" count="4"/>
+											<request type="write" lba="120" count="4"/>
+											<request type="write" lba="220" count="4"/>
+											<request type="write" lba="0" count="16"/>
+											<request type="write" lba="160" count="16"/>
+											<request type="write" lba="260" count="16"/>
+											<request type="write" lba="0" count="15"/>
+											<request type="write" lba="240" count="15"/>
+											<request type="write" lba="140" count="15"/>
+										</replay>
+										<sequential copy="no" length="32K" size="4K"/>
+										<sequential copy="no" length="1M" size="4K"/>
+										<sequential copy="no" length="1M" size="4K"   batch="32"/>
+										<sequential copy="no" length="1M" size="4K"   batch="1000"/>
+										<random length="1M" size="16K" seed="0xdeadbeef" batch="32"/>
+										<random length="1M" size="512K" seed="0xc0ffee" />
+										<ping_pong length="1M" size="16K"/>
+										<replay batch="10">
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="100" count="1"/>
+											<request type="read" lba="200" count="1"/>
+											<request type="read" lba="0" count="4"/>
+											<request type="read" lba="120" count="4"/>
+											<request type="read" lba="220" count="4"/>
+											<request type="read" lba="0" count="16"/>
+											<request type="read" lba="160" count="16"/>
+											<request type="read" lba="260" count="16"/>
+											<request type="read" lba="0" count="15"/>
+											<request type="read" lba="240" count="15"/>
+											<request type="read" lba="140" count="15"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="100" count="1"/>
+											<request type="write" lba="200" count="1"/>
+											<request type="write" lba="0" count="4"/>
+											<request type="write" lba="120" count="4"/>
+											<request type="write" lba="220" count="4"/>
+											<request type="write" lba="0" count="16"/>
+											<request type="write" lba="160" count="16"/>
+											<request type="write" lba="260" count="16"/>
+											<request type="write" lba="0" count="15"/>
+											<request type="write" lba="240" count="15"/>
+											<request type="write" lba="140" count="15"/>
+										</replay>
+										<sequential copy="no" length="32K" size="4K"/>
+										<sequential copy="no" length="1M" size="4K"/>
+										<sequential copy="no" length="1M" size="4K"   batch="32"/>
+										<sequential copy="no" length="1M" size="4K"   batch="1000"/>
+										<random length="1M" size="16K" seed="0xdeadbeef" batch="32"/>
+										<random length="1M" size="512K" seed="0xc0ffee" />
+										<ping_pong length="1M" size="16K"/>
+										<replay batch="10">
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="0" count="1"/>
+											<request type="read" lba="100" count="1"/>
+											<request type="read" lba="200" count="1"/>
+											<request type="read" lba="0" count="4"/>
+											<request type="read" lba="120" count="4"/>
+											<request type="read" lba="220" count="4"/>
+											<request type="read" lba="0" count="16"/>
+											<request type="read" lba="160" count="16"/>
+											<request type="read" lba="260" count="16"/>
+											<request type="read" lba="0" count="15"/>
+											<request type="read" lba="240" count="15"/>
+											<request type="read" lba="140" count="15"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="0" count="1"/>
+											<request type="write" lba="100" count="1"/>
+											<request type="write" lba="200" count="1"/>
+											<request type="write" lba="0" count="4"/>
+											<request type="write" lba="120" count="4"/>
+											<request type="write" lba="220" count="4"/>
+											<request type="write" lba="0" count="16"/>
+											<request type="write" lba="160" count="16"/>
+											<request type="write" lba="260" count="16"/>
+											<request type="write" lba="0" count="15"/>
+											<request type="write" lba="240" count="15"/>
+											<request type="write" lba="140" count="15"/>
+										</replay>
+									</tests>
+								</config>
+							</start>
+
+						</config>
+						<route>
+							<service name="Block"><child name="cbe_block"/></service>
+							<any-service> <parent/> <any-child /> </any-service>
+						</route>
+					</start>
+
+				</config>
+			</start>
+		</config>
+		<route>
+			<service name="File_system" label_last="fs">
+				<child name="vfs"/>
+			</service>
+			<service name="File_system" label_last="ta">
+				<child name="vfs_trust_anchor"/>
+			</service>
+			<service name="Block"> <child name="vfs_block"/> </service>
+			<any-service> <parent/> <any-child/> </any-service>
+		</route>
+	</start>
+</config>}
+
+install_config $config
+
+import_from_depot $depot_archives
+
+append boot_modules {
+	block_tester
+	cbe_cxx.lib.so
+	cbe_init cbe_init_cxx.lib.so
+	cbe_init_trust_anchor
+	libcrypto.lib.so
+	libsparkcrypto.lib.so
+	sequence
+	spark.lib.so
+	test-block-client
+	vfs vfs.lib.so
+	vfs_block
+	vfs_cbe.lib.so
+	vfs_cbe_crypto_aes_cbc.lib.so
+	vfs_cbe_trust_anchor.lib.so
+	vfs_import.lib.so
+	vfs_jitterentropy.lib.so
+}
+
+build_boot_image $boot_modules
+
+run_genode_until {.*child "test" exited with exit value 0.*\n} 1800
+
