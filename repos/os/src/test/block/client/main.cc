@@ -143,6 +143,7 @@ struct Read_test : Test
 					_session.alloc_packet(cnt*blk_sz),
 					Block::Packet_descriptor::READ, nr, cnt);
 				_session.tx()->submit_packet(p);
+				//Genode::error("reading nr=", nr, " cnt=", cnt);
 			} catch(Block::Session::Tx::Source::Packet_alloc_failed) {
 				cnt = 0; /* retry the current block number */
 				_handle_signal();
@@ -429,13 +430,16 @@ void Component::construct(Genode::Env &env)
 		perform<Violation_test>(env, heap, 1000);
 
 		log("--- all tests finished ---");
+		env.parent().exit(0);
 	}
 	catch (Genode::Service_denied) {
 		error("opening block session was denied!");
+		env.parent().exit(-1);
 	}
 	catch (Test::Exception &e) {
 		error("test failed!");
 		e.print_error();
+		env.parent().exit(-2);
 	}
 }
 
