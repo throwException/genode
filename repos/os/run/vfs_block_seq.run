@@ -1,0 +1,221 @@
+
+lappend depot_archives [depot_user]/src/[base_src]
+lappend depot_archives [depot_user]/src/init
+lappend depot_archives [depot_user]/src/libc
+
+append build_components {
+	app/block_tester
+	app/sequence
+	lib/vfs/import
+	server/vfs
+	server/vfs_block
+	test/block/client
+}
+
+build $build_components
+
+create_boot_directory
+
+append config {
+<config verbose="yes">
+	<parent-provides>
+		<service name="ROM"/>
+		<service name="RAM"/>
+		<service name="IRQ"/>
+		<service name="IO_MEM"/>
+		<service name="IO_PORT"/>
+		<service name="PD"/>
+		<service name="RM"/>
+		<service name="CPU"/>
+		<service name="LOG"/>
+	</parent-provides>
+
+	<default-route>
+		<any-service> <parent/> <any-child/> </any-service>
+	</default-route>
+
+	<default caps="100"/>
+	<start name="timer">
+		<resource name="RAM" quantum="1M"/>
+		<provides><service name="Timer"/></provides>
+	</start>
+
+	<start name="vfs" caps="500">
+		<resource name="RAM" quantum="300M"/>
+		<provides> <service name="File_system"/> </provides>
+		<config>
+			<vfs>
+				<ram/>
+				<import>
+					<zero name="base.img" size="32M"/>
+				</import>
+			</vfs>
+			<default-policy root="/" writeable="yes"/>
+		</config>
+	</start>
+
+	<start name="vfs_block" caps="100">
+		<resource name="RAM" quantum="4M"/>
+		<provides> <service name="Block"/> </provides>
+		<config>
+			<vfs>
+				<fs label="fs"/>
+			</vfs>
+			<default-policy file="/base.img" block_size="4096" writeable="yes"/>
+		</config>
+	</start>
+
+	<start name="test" caps="2000">
+		<binary name="sequence"/>
+		<resource name="RAM" quantum="34M"/>
+		<config>
+
+			<start name="test-block-client">
+				<resource name="RAM" quantum="4M"/>
+				<config test_size="2M"></config>
+			</start>
+
+			<start name="block_tester">
+				<resource name="RAM" quantum="32M"/>
+				<config verbose="yes" report="no" log="yes" stop_on_error="no">
+					<tests>
+						<sequential copy="no" length="32K" size="4K"/>
+						<sequential copy="no" length="1M" size="4K"/>
+						<sequential copy="no" length="1M" size="4K"   batch="32"/>
+						<sequential copy="no" length="1M" size="4K"   batch="1000"/>
+						<random length="1M" size="16K" seed="0xdeadbeef" batch="32"/>
+						<random length="1M" size="512K" seed="0xc0ffee" />
+						<ping_pong length="1M" size="16K"/>
+						<replay batch="10">
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="100" count="1"/>
+							<request type="read" lba="200" count="1"/>
+							<request type="read" lba="0" count="4"/>
+							<request type="read" lba="120" count="4"/>
+							<request type="read" lba="220" count="4"/>
+							<request type="read" lba="0" count="16"/>
+							<request type="read" lba="160" count="16"/>
+							<request type="read" lba="260" count="16"/>
+							<request type="read" lba="0" count="15"/>
+							<request type="read" lba="240" count="15"/>
+							<request type="read" lba="140" count="15"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="100" count="1"/>
+							<request type="write" lba="200" count="1"/>
+							<request type="write" lba="0" count="4"/>
+							<request type="write" lba="120" count="4"/>
+							<request type="write" lba="220" count="4"/>
+							<request type="write" lba="0" count="16"/>
+							<request type="write" lba="160" count="16"/>
+							<request type="write" lba="260" count="16"/>
+							<request type="write" lba="0" count="15"/>
+							<request type="write" lba="240" count="15"/>
+							<request type="write" lba="140" count="15"/>
+						</replay>
+						<sequential copy="no" length="32K" size="4K"/>
+						<sequential copy="no" length="1M" size="4K"/>
+						<sequential copy="no" length="1M" size="4K"   batch="32"/>
+						<sequential copy="no" length="1M" size="4K"   batch="1000"/>
+						<random length="1M" size="16K" seed="0xdeadbeef" batch="32"/>
+						<random length="1M" size="512K" seed="0xc0ffee" />
+						<ping_pong length="1M" size="16K"/>
+						<replay batch="10">
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="100" count="1"/>
+							<request type="read" lba="200" count="1"/>
+							<request type="read" lba="0" count="4"/>
+							<request type="read" lba="120" count="4"/>
+							<request type="read" lba="220" count="4"/>
+							<request type="read" lba="0" count="16"/>
+							<request type="read" lba="160" count="16"/>
+							<request type="read" lba="260" count="16"/>
+							<request type="read" lba="0" count="15"/>
+							<request type="read" lba="240" count="15"/>
+							<request type="read" lba="140" count="15"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="100" count="1"/>
+							<request type="write" lba="200" count="1"/>
+							<request type="write" lba="0" count="4"/>
+							<request type="write" lba="120" count="4"/>
+							<request type="write" lba="220" count="4"/>
+							<request type="write" lba="0" count="16"/>
+							<request type="write" lba="160" count="16"/>
+							<request type="write" lba="260" count="16"/>
+							<request type="write" lba="0" count="15"/>
+							<request type="write" lba="240" count="15"/>
+							<request type="write" lba="140" count="15"/>
+						</replay>
+						<sequential copy="no" length="32K" size="4K"/>
+						<sequential copy="no" length="1M" size="4K"/>
+						<sequential copy="no" length="1M" size="4K"   batch="32"/>
+						<sequential copy="no" length="1M" size="4K"   batch="1000"/>
+						<random length="1M" size="16K" seed="0xdeadbeef" batch="32"/>
+						<random length="1M" size="512K" seed="0xc0ffee" />
+						<ping_pong length="1M" size="16K"/>
+						<replay batch="10">
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="0" count="1"/>
+							<request type="read" lba="100" count="1"/>
+							<request type="read" lba="200" count="1"/>
+							<request type="read" lba="0" count="4"/>
+							<request type="read" lba="120" count="4"/>
+							<request type="read" lba="220" count="4"/>
+							<request type="read" lba="0" count="16"/>
+							<request type="read" lba="160" count="16"/>
+							<request type="read" lba="260" count="16"/>
+							<request type="read" lba="0" count="15"/>
+							<request type="read" lba="240" count="15"/>
+							<request type="read" lba="140" count="15"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="0" count="1"/>
+							<request type="write" lba="100" count="1"/>
+							<request type="write" lba="200" count="1"/>
+							<request type="write" lba="0" count="4"/>
+							<request type="write" lba="120" count="4"/>
+							<request type="write" lba="220" count="4"/>
+							<request type="write" lba="0" count="16"/>
+							<request type="write" lba="160" count="16"/>
+							<request type="write" lba="260" count="16"/>
+							<request type="write" lba="0" count="15"/>
+							<request type="write" lba="240" count="15"/>
+							<request type="write" lba="140" count="15"/>
+						</replay>
+					</tests>
+				</config>
+			</start>
+
+		</config>
+		<route>
+			<any-service> <parent/> <any-child /> </any-service>
+		</route>
+	</start>
+
+</config>}
+
+install_config $config
+
+import_from_depot $depot_archives
+
+append boot_modules {
+	block_tester
+	sequence
+	test-block-client
+	vfs vfs.lib.so
+	vfs_block
+	vfs_import.lib.so
+}
+
+build_boot_image $boot_modules
+
+run_genode_until {.*child "test" exited with exit value 0.*\n} 1800
+
