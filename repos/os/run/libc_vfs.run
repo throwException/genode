@@ -1,0 +1,110 @@
+source "$gapfruit_dir/tool/run/mustache.inc"
+
+set context [dict create]
+set build_components { }
+set boot_modules { }
+
+lappend build_components core
+lappend build_components init
+lappend build_components lib/vfs_dummy
+lappend build_components server/libc_vfs
+lappend build_components test/file
+lappend build_components timer
+
+lappend boot_modules core
+lappend boot_modules init
+lappend boot_modules ld.lib.so
+lappend boot_modules libc.lib.so
+lappend boot_modules libc_vfs
+lappend boot_modules test-file
+lappend boot_modules timer
+lappend boot_modules vfs.lib.so
+lappend boot_modules vfs_dummy.lib.so
+
+create_boot_directory
+
+build $build_components
+
+set config {
+<config>
+	<parent-provides>
+		<service name="CPU"/>
+		<service name="IO_MEM"/>
+		<service name="IRQ"/>
+		<service name="LOG"/>
+		<service name="PD"/>
+		<service name="RM"/>
+		<service name="ROM"/>
+	</parent-provides>
+
+	<default-route>
+		<any-service> <parent/> </any-service>
+	</default-route>
+
+	<start name="timer" caps="100">
+		<resource name="RAM" quantum="2M"/>
+		<provides>
+			<service name="Timer"/>
+		</provides>
+	</start>
+
+	<start name="libc_vfs" caps="200">
+		<resource name="RAM" quantum="20M"/>
+		<provides>
+			<service name="File_system"/>
+		</provides>
+		<config>
+			<libc stdout="/dev/log" stderr="/dev/log" rtc="/dev/rtc"/>
+			<vfs>
+				<dir name="dev">
+					<log/>
+					<inline name="rtc">2022-01-01 00:01</inline>
+				</dir>
+				<dir name="test">
+					<ram/>
+				</dir>
+			</vfs>
+			<srv>
+				<dummy name="dummy"/>
+			</srv>
+			<policy label="test-file -> " root="/" writeable="yes"/>
+		</config>
+		<route>
+			<service name="Timer"> <child name="timer"/> </service>
+			<any-service><parent/></any-service>
+		</route>
+	</start>
+
+	<start name="test-file" caps="200">
+		<resource name="RAM" quantum="20M"/>
+		<config>
+			<libc stdout="/dev/log" stderr="/dev/log" />
+			<vfs>
+				<dir name="dev">
+					<log/>
+				</dir>
+				<dir name="test">
+					<fs/>
+				</dir>
+			</vfs>
+		</config>
+		<route>
+			<service name="Timer"> <child name="timer"/> </service>
+			<service name="File_system"> <child name="libc_vfs"/> </service>
+			<any-service><parent/></any-service>
+		</route>
+	</start>
+
+</config>
+}
+
+install_config [::mustache::mustache $config $context]
+
+build $build_components
+
+build_boot_image $boot_modules
+
+run_genode_until "child \"block_tester\" exited with exit value 0" 360
+
+post_run
+
