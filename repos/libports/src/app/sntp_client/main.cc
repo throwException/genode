@@ -57,17 +57,24 @@ class Main : public Nic_handler,
 	private:
 
 		using Periodic_timeout = Timer::Periodic_timeout<Main>;
+		using One_shot_timeout = Timer::One_shot_timeout<Main>;
 
-		enum { IPV4_TIME_TO_LIVE  = 64 };
-		enum { DEFAULT_PERIOD_MIN = 60 };
-		enum { SRC_PORT           = 50000 };
+		enum { IPV4_TIME_TO_LIVE   = 64 };
+		enum { DEFAULT_PERIOD_MIN  = 60 };
+		enum { DEFAULT_RETRY_US    = 2000000 };
+		enum { DEFAULT_RETRY_COUNT = 5 };
+		enum { SRC_PORT            = 50000 };
 
 		Env                            &_env;
 		Attached_rom_dataspace          _config_rom    { _env, "config" };
 		Node                            _config        { _config_rom.node() };
 		Timer::Connection               _timer         { _env };
 		Microseconds                    _period_us     { read_min_attr(_config, "period_min", (uint64_t)DEFAULT_PERIOD_MIN) };
+		Microseconds                    _retry_us      { _config.attribute_value("retry_us", (uint64_t)DEFAULT_RETRY_US) };
+		unsigned                        _retry_count   { _config.attribute_value("retry_count", (unsigned)DEFAULT_RETRY_COUNT) };
+		unsigned                        _retry_counter { 0 };
 		Constructible<Periodic_timeout> _period        { };
+		One_shot_timeout                _retry         { _timer, *this, &Main::_send_sntp_request };
 		Heap                            _heap          { &_env.ram(), &_env.rm() };
 		bool                     const  _verbose       { _config.attribute_value("verbose", false) };
 		Net::Nic                        _nic           { _env, _heap, *this, _verbose };
@@ -125,6 +132,8 @@ class Main : public Nic_handler,
 
 		void _send_sntp_request(Duration not_used = Duration(Microseconds(0)));
 
+		void _start_period(Duration not_used = Duration(Microseconds(0)));
+
 	public:
 
 		struct Invalid_arguments : Exception { };
@@ -156,7 +165,7 @@ void Main::ip_config(Ipv4_config const &ip_config)
 		log("IP config: ", ip_config); }
 
 	_ip_config.construct(ip_config);
-	_period.construct(_timer, *this, &Main::_send_sntp_request, _period_us);
+	_period.construct(_timer, *this, &Main::_start_period, _period_us);
 }
 
 
@@ -291,6 +300,9 @@ void Main::_handle_udp(Ipv4_packet &ip,
 		g.attribute("minute", rtc_ts.minute);
 		g.attribute("second", rtc_ts.second);
 	});
+	if (_retry.scheduled()) {
+		_retry.discard();
+	}
 	if (_dst_ns != Domain_name()) {
 		_dst_ip = Ipv4_address();
 	}
@@ -496,8 +508,28 @@ void Main::_send_dns_request()
 
 }
 
+
+void Main::_start_period(Duration)
+{
+	if (_verbose) {
+		log("new period starting");
+	}
+	_retry_counter = 0;
+	_send_sntp_request();
+}
+
+
 void Main::_send_sntp_request(Duration)
 {
+	if (_retry_counter < _retry_count) {
+		_retry_counter++;
+		_retry.schedule(_retry_us);
+	} else {
+		if (_verbose) {
+			log("last retry reached");
+		}
+	}
+
 	/* if we do not yet know the IP destination, resolve it */
 	if (_dst_ip == Ipv4_address() && _dst_ns != Domain_name()) {
 		_send_dns_request();
